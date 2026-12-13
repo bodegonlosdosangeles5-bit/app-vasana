@@ -30,7 +30,9 @@ interface ProductionSectionProps {
 
 export const ProductionSection = ({ formulas = [], updateProducto: updateProductoProp, deleteProducto: deleteProductoProp, refreshFormulas }: ProductionSectionProps) => {
   const { user } = useAuth();
-  const canEdit = user?.role === 'admin' || user?.role === 'superadmin';
+  const canEdit = user?.role === 'superadmin';
+  // Admin, laboratorio y martelli no pueden generar envíos
+  const canGenerarEnvio = user?.role !== 'admin' && user?.user_name !== 'laboratorio' && user?.user_name !== 'martelli';
 
   // Usar los datos de los props (instancia centralizada en Index.tsx)
   const formulasData = formulas;
@@ -240,6 +242,7 @@ export const ProductionSection = ({ formulas = [], updateProducto: updateProduct
         <h2 className="text-2xl sm:text-3xl font-bold text-[#023F86]">Control de Producción</h2>
         
         <div className="flex items-center gap-4">
+          {canGenerarEnvio && (
           <Button
             onClick={() => setShowRemitoManual(true)}
             size="lg"
@@ -248,6 +251,7 @@ export const ProductionSection = ({ formulas = [], updateProducto: updateProduct
             <Printer className="w-5 h-5 mr-2" />
             REMITO MANUAL
           </Button>
+          )}
 
           <div className="flex items-center space-x-4">
             <div className="text-right">

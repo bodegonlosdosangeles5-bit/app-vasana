@@ -18,8 +18,11 @@ export const InventorySection = () => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin' || user?.role === 'superadmin';
   const isSuperAdmin = user?.role === 'superadmin';
-  const canNuevoInsumo = isAdmin || user?.role === 'user' || user?.role === 'consulta';
-  const canEditInsumo = isAdmin || user?.user_name === 'varela';
+  // Solo el superadmin gestiona todo. Admin, laboratorio y martelli: solo lectura.
+  const soloLectura = user?.user_name === 'laboratorio' || user?.user_name === 'martelli';
+  const canNuevoInsumo = isSuperAdmin || ((user?.role === 'user' || user?.role === 'consulta') && !soloLectura);
+  // El operador (rol consulta) puede editar y agregar, pero no eliminar
+  const canEditInsumo = isSuperAdmin || user?.user_name === 'varela' || user?.role === 'consulta';
   
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
@@ -463,7 +466,7 @@ export const InventorySection = () => {
                   <div className="flex items-start justify-between mb-6">
                     <div className="min-w-0 flex-1">
                       <h3 className="text-xl font-bold text-slate-800 dark:text-white truncate tracking-tight group-hover:text-pink-500 transition-colors">
-                        {item.name}
+                        {item.name?.toUpperCase()}
                         {(item.currentStock || 0) <= 0 && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 mt-1 ml-2">
                             ● AGOTADO
@@ -629,9 +632,11 @@ export const InventorySection = () => {
                 <Label htmlFor="name">Nombre de la Materia Prima</Label>
                 <Input
                   id="name"
-                  value={editingItem.name}
-                  onChange={(e) => handleInputChange('name', e.target.value)}
+                  value={editingItem.name?.toUpperCase()}
+                  onChange={(e) => handleInputChange('name', e.target.value.toUpperCase())}
                   placeholder="Nombre de la materia prima"
+                  // El operador (rol consulta) no puede cambiar el nombre
+                  disabled={user?.role === 'consulta'}
                 />
               </div>
 
@@ -761,7 +766,7 @@ export const InventorySection = () => {
               <Input
                 id="new-name"
                 value={newItem.name}
-                onChange={(e) => handleNewItemInputChange('name', e.target.value)}
+                onChange={(e) => handleNewItemInputChange('name', e.target.value.toUpperCase())}
                 placeholder="Nombre de la materia prima"
               />
             </div>
@@ -897,7 +902,7 @@ export const InventorySection = () => {
       >
         <DialogContent className="max-w-6xl border-none bg-transparent shadow-none p-0 overflow-visible">
           <DialogHeader className="sr-only">
-            <DialogTitle>{selectedItem?.name}</DialogTitle>
+            <DialogTitle>{selectedItem?.name?.toUpperCase()}</DialogTitle>
           </DialogHeader>
 
           {selectedItem && rackMapLoading && (

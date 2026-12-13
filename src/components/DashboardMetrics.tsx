@@ -80,7 +80,7 @@ export const DashboardMetrics = ({
   const [isExportingViaje, setIsExportingViaje] = useState(false);
   const [isPreviewingViaje, setIsPreviewingViaje] = useState(false);
   const { user } = useAuth();
-  const canEdit = user?.role === 'admin' || user?.role === 'superadmin';
+  const canEdit = user?.role === 'superadmin';
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingProducto, setEditingProducto] = useState<Producto | null>(null);
   const [editForm, setEditForm] = useState({

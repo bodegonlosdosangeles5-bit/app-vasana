@@ -56,11 +56,13 @@ export const FormulasSection = ({
   error: propError = null
 }: FormulasSectionProps) => {
   const { user } = useAuth();
-  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin';
-  const canCargarProducto = isAdmin || user?.role === 'user';
+  // Solo el superadmin edita/elimina. Admin, laboratorio y martelli: solo lectura.
+  const isAdmin = user?.role === 'superadmin';
+  const soloLectura = user?.user_name === 'laboratorio' || user?.user_name === 'martelli';
+  const canCargarProducto = isAdmin || (user?.role === 'user' && !soloLectura);
   const canEditProducto = isAdmin || user?.user_name === 'varela';
   const canRemoveFaltante = isAdmin || user?.user_name === 'varela';
-  const canAddFaltante = isAdmin || user?.role === 'user';
+  const canAddFaltante = isAdmin || (user?.role === 'user' && !soloLectura);
 
   // Usar directamente los datos de los props (instancia centralizada en Index.tsx)
   const formulasData = formulas;
@@ -201,13 +203,13 @@ export const FormulasSection = ({
     // ─── TABLA RESUMEN ───────────────────────────────────────
     const tableRows = lotes.map((formula, index) => {
       const faltantes = formula.missingIngredients && formula.missingIngredients.length > 0
-        ? formula.missingIngredients.map((ing: any) => `${ing.name} (${ing.required} ${ing.unit})`).join(" | ")
+        ? formula.missingIngredients.map((ing: any) => `${(ing.name || '').toUpperCase()} (${ing.required} ${ing.unit})`).join(" | ")
         : "Sin detalle registrado";
 
       return [
         (index + 1).toString(),
         formula.lote_code || formula.id,
-        formula.name,
+        (formula.name || '').toUpperCase(),
         `${formula.batchSize} kg`,
         formatFechaCorta(formula.date, "-"),
         formula.destination,
@@ -1222,7 +1224,7 @@ export const FormulasSection = ({
                       <span className="font-bold text-sm 
                         text-amber-900 dark:text-amber-200 
                         truncate">
-                        {formula.name}
+                        {formula.name?.toUpperCase()}
                       </span>
                       <span className="text-xs 
                         bg-amber-200 dark:bg-amber-800 
@@ -1255,7 +1257,7 @@ export const FormulasSection = ({
                             name: string; 
                             required: number; 
                             unit: string 
-                          }) => ing.name)
+                          }) => ing.name?.toUpperCase())
                           .join(', ')}
                         {formula.missingIngredients.length > 3 &&
                           ` +${formula.missingIngredients.length - 3} más`}
@@ -1352,7 +1354,7 @@ export const FormulasSection = ({
                   <div>
                     <CardTitle className="text-xl font-bold flex items-center space-x-2 text-[#023F86]">
                       <Beaker className="h-6 w-6 text-[#F7A600]" />
-                      <span>{formula.name}</span>
+                      <span>{formula.name?.toUpperCase()}</span>
                     </CardTitle>
                     <p className="text-sm font-bold text-slate-500 mt-1 uppercase tracking-tight">
                       Lote: {(formula as any).lote_code || (formula as any).lote || formula.id}
@@ -1430,7 +1432,7 @@ export const FormulasSection = ({
                               <div className="flex items-center gap-2 mb-1">
                                 <Package className="h-4 w-4 text-red-600 flex-shrink-0" />
                                 <p className="text-base font-bold text-red-900 dark:text-red-200 truncate" title={ingredient.name}>
-                                  {ingredient.name}
+                                  {ingredient.name?.toUpperCase()}
                                 </p>
                               </div>
                               <div className="flex items-center gap-2 text-sm text-red-700 dark:text-red-300">
@@ -1606,8 +1608,8 @@ export const FormulasSection = ({
                   <Label htmlFor="edit-name">Nombre del Producto</Label>
                   <Input
                     id="edit-name"
-                    value={editingFormula.name}
-                    onChange={(e) => setEditingFormula(prev => ({ ...prev, name: e.target.value }))}
+                    value={editingFormula.name?.toUpperCase()}
+                    onChange={(e) => setEditingFormula(prev => ({ ...prev, name: e.target.value.toUpperCase() }))}
                     placeholder="Ej: Lavanda Premium"
                     required
                   />
@@ -1713,8 +1715,8 @@ export const FormulasSection = ({
                     <div className="space-y-1">
                       <Label>Nombre de la Materia Prima</Label>
                       <Input
-                        value={ingredient.name}
-                        onChange={(e) => handleEditIngredientChange(index, "name", e.target.value)}
+                        value={ingredient.name?.toUpperCase()}
+                        onChange={(e) => handleEditIngredientChange(index, "name", e.target.value.toUpperCase())}
                         placeholder="Ej: Aceite de Rosa Búlgara"
                         required
                       />
@@ -1824,7 +1826,7 @@ export const FormulasSection = ({
                 <Input
                   id="name"
                   value={newFormula.name}
-                  onChange={(e) => handleInputChange("name", e.target.value)}
+                  onChange={(e) => handleInputChange("name", e.target.value.toUpperCase())}
                   placeholder="Ej: Lavanda Premium"
                   required
                 />
@@ -1938,7 +1940,7 @@ export const FormulasSection = ({
                     <Input
                       placeholder="Nombre de la materia prima"
                       value={newMissingIngredient.name}
-                      onChange={(e) => handleMissingIngredientChange("name", e.target.value)}
+                      onChange={(e) => handleMissingIngredientChange("name", e.target.value.toUpperCase())}
                     />
                   </div>
                   <div>
@@ -1989,7 +1991,7 @@ export const FormulasSection = ({
                         <div key={`${ingredient.name}-${ingredient.required}-${index}`} className="flex items-center justify-between p-2 bg-white border border-red-200 rounded">
                           <div className="flex items-center gap-2">
                             <Package className="h-4 w-4 text-red-500" />
-                            <span className="text-sm font-medium">{ingredient.name}</span>
+                            <span className="text-sm font-medium">{ingredient.name?.toUpperCase()}</span>
                             <span className="text-sm text-gray-600">
                               {ingredient.required} {ingredient.unit}
                             </span>
@@ -2072,7 +2074,7 @@ export const FormulasSection = ({
           {selectedFormulaForIngredient && (
             <div className="space-y-4">
               <div className="p-3 bg-muted rounded-lg">
-                <p className="text-sm font-medium">Producto: {selectedFormulaForIngredient.name}</p>
+                <p className="text-sm font-medium">Producto: {selectedFormulaForIngredient.name?.toUpperCase()}</p>
                 <p className="text-xs text-muted-foreground">Lote: {selectedFormulaForIngredient.id}</p>
               </div>
               
@@ -2082,7 +2084,7 @@ export const FormulasSection = ({
                   <Input
                     id="ingredient-name"
                     value={newIngredient.name}
-                    onChange={(e) => setNewIngredient(prev => ({ ...prev, name: e.target.value }))}
+                    onChange={(e) => setNewIngredient(prev => ({ ...prev, name: e.target.value.toUpperCase() }))}
                     placeholder="Ej: Aceite de Rosa Búlgara"
                     required
                   />

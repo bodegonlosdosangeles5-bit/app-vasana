@@ -92,12 +92,12 @@ export const FaltantesRecientesNotice = ({ productos, onVerProductos }: Props) =
                   <p className="truncate text-sm text-slate-800 dark:text-slate-100">
                     <span className="font-semibold">Lote {p.lote_code}</span>
                     <span className="text-slate-400"> · </span>
-                    {p.name}
+                    {p.name?.toUpperCase()}
                   </p>
                   <span className="shrink-0 text-[11px] tabular-nums text-slate-400">{horaCarga(creado!)}</span>
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  {p.missingIngredients!.map((m) => `${m.name} · ${m.required} ${m.unit}`).join("  ·  ")}
+                  {p.missingIngredients!.map((m) => `${(m.name || '').toUpperCase()} · ${m.required} ${m.unit}`).join("  ·  ")}
                 </p>
               </div>
             </li>

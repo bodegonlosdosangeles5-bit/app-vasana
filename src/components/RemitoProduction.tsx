@@ -26,7 +26,7 @@ export const RemitoProduction = ({ productionItems, onSuccess, refreshProductos 
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   
   const { user } = useAuth();
-  const canGenerateRemito = user?.role === 'admin' || 
+  const canGenerateRemito =
     user?.role === 'superadmin' || 
     user?.role === 'developer' || 
     user?.user_name === 'jose' ||
