@@ -29,24 +29,43 @@ export class ProductoService {
   // Obtener todos los productos usando consulta directa con RLS
   static async getProductos(): Promise<Producto[]> {
     try {
-      // Consultar directamente la tabla productos con RLS aplicado
-      const { data: productos, error } = await supabase
-        .from('productos')
-        .select(`
-          id,
-          lote_code,
-          name,
-          batch_size,
-          stock_actual,
-          status,
-          destination,
-          date,
-          type,
-          client_name,
-          created_at,
-          updated_at
-        `)
-        .order('created_at', { ascending: false });
+      // Supabase devuelve como máximo 1000 filas por consulta: con más de 1000
+      // productos, los que quedaban fuera "desaparecían" de la app aunque
+      // seguían en la base. Se leen por páginas hasta traerlos todos.
+      // Se ordena por id (único) para que el paginado sea estable; el orden
+      // final por lote se aplica más abajo.
+      const PAGE_SIZE = 1000;
+      let productos: Array<{
+        id: string; lote_code: string | null; name: string; batch_size: number;
+        stock_actual: number | null; status: string; destination: string;
+        date: string | null; type: string; client_name: string | null;
+        created_at: string | null; updated_at: string | null;
+      }> = [];
+      let error: { message?: string } | null = null;
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data: page, error: pageError } = await supabase
+          .from('productos')
+          .select(`
+            id,
+            lote_code,
+            name,
+            batch_size,
+            stock_actual,
+            status,
+            destination,
+            date,
+            type,
+            client_name,
+            created_at,
+            updated_at
+          `)
+          .order('id', { ascending: true })
+          .range(from, from + PAGE_SIZE - 1);
+
+        if (pageError) { error = pageError; break; }
+        productos = productos.concat((page || []) as typeof productos);
+        if (!page || page.length < PAGE_SIZE) break;
+      }
 
       if (error) {
         console.error('Error en consulta de productos:', error);
@@ -68,19 +87,32 @@ export class ProductoService {
       // Obtener ingredientes faltantes y disponibles en paralelo
       const productoIds = productos.map(p => p.id);
       
-      const [missingResult, availableResult] = await Promise.all([
-        supabase
+      // Con miles de productos, un solo .in() con todos los ids arma una URL
+      // demasiado larga y la consulta falla en silencio (los faltantes no se
+      // mostraban). Se consulta por bloques de ids.
+      const ID_CHUNK = 150;
+      const idChunks: string[][] = [];
+      for (let i = 0; i < productoIds.length; i += ID_CHUNK) {
+        idChunks.push(productoIds.slice(i, i + ID_CHUNK));
+      }
+
+      const [missingResults, availableResults] = await Promise.all([
+        Promise.all(idChunks.map(chunk => supabase
           .from('missing_ingredients')
           .select('producto_id, name, required, unit')
-          .in('producto_id', productoIds),
-        supabase
+          .in('producto_id', chunk))),
+        Promise.all(idChunks.map(chunk => supabase
           .from('available_ingredients')
           .select('producto_id, name, required, available, unit')
-          .in('producto_id', productoIds)
+          .in('producto_id', chunk)))
       ]);
 
-      const missingIngredients = missingResult.data;
-      const availableIngredients = availableResult.data;
+      for (const r of [...missingResults, ...availableResults]) {
+        if (r.error) console.error('Error leyendo materias primas de productos:', r.error);
+      }
+
+      const missingIngredients = missingResults.flatMap(r => r.data || []);
+      const availableIngredients = availableResults.flatMap(r => r.data || []);
 
       // Agrupar ingredientes por producto, evitando duplicados
       const missingByProducto = (missingIngredients || []).reduce((acc, ingredient) => {
@@ -128,7 +160,11 @@ export class ProductoService {
         stock_actual: producto.stock_actual ?? producto.batch_size,
         status: producto.status as 'available' | 'incomplete',
         destination: producto.destination,
-        date: producto.date || undefined,
+        // La columna date es timestamptz: guarda "2026-12-14T00:00:00+00:00".
+        // Leída como hora UTC, en Argentina (UTC-3) se mostraba el día anterior
+        // y los formularios de edición (input type="date") la veían vacía.
+        // Se usa solo la parte de la fecha, que es lo que se cargó.
+        date: producto.date ? producto.date.slice(0, 10) : undefined,
         type: producto.type as 'stock' | 'client',
         clientName: producto.client_name || undefined,
         created_at: producto.created_at,

@@ -499,14 +499,24 @@ export class RemitoService {
       if (!remitos || remitos.length === 0) return [];
 
       // Obtener los items de todos los remitos en una sola consulta (evita N+1)
+      // Supabase devuelve como máximo 1000 filas por consulta y ya hay más
+      // items que eso: se leen por páginas para no perder ninguno.
       const remitoIds = remitos.map(r => r.id);
-      const { data: items, error: itemsError } = await supabase
-        .from('remito_items')
-        .select('*')
-        .in('remito_id', remitoIds)
-        .order('lote', { ascending: true });
+      const PAGE_SIZE = 1000;
+      let items: Database['public']['Tables']['remito_items']['Row'][] = [];
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data: page, error: itemsError } = await supabase
+          .from('remito_items')
+          .select('*')
+          .in('remito_id', remitoIds)
+          .order('lote', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, from + PAGE_SIZE - 1);
 
-      if (itemsError) throw itemsError;
+        if (itemsError) throw itemsError;
+        items = items.concat(page || []);
+        if (!page || page.length < PAGE_SIZE) break;
+      }
 
       const itemsByRemito = (items || []).reduce((acc, item) => {
         (acc[item.remito_id] ||= []).push(item);

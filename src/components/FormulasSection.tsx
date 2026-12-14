@@ -83,6 +83,7 @@ export const FormulasSection = ({
   const [loteSearch, setLoteSearch] = useState("");
   const [paginaActual, setPaginaActual] = useState(1);
   const [isLoadModalOpen, setIsLoadModalOpen] = useState(false);
+  const [duplicadoPendiente, setDuplicadoPendiente] = useState<{ lote: string; nombre: string; cantidad: number } | null>(null);
   const [isAddIngredientModalOpen, setIsAddIngredientModalOpen] = useState(false);
   const [selectedFormulaForIngredient, setSelectedFormulaForIngredient] = useState<any>(null);
   const [newIngredient, setNewIngredient] = useState({
@@ -658,8 +659,8 @@ export const FormulasSection = ({
     }));
   };
 
-  const handleLoadFormula = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleLoadFormula = async (e?: React.FormEvent, confirmadoDuplicado = false) => {
+    e?.preventDefault();
     if (!canCargarProducto) return;
     if (isSubmittingFormula) return; // Bloquear doble submit
 
@@ -669,19 +670,31 @@ export const FormulasSection = ({
       return;
     }
 
-    // Validar duplicado exacto: mismo lote Y mismo nombre
-    const duplicadoExacto = formulasData.some(f =>
-      f.lote_code?.toString().trim() === newFormula.lot?.toString().trim() &&
-      f.name?.trim().toLowerCase() === newFormula.name?.trim().toLowerCase()
+    // Duplicado exacto: mismo lote Y mismo nombre (sin distinguir mayúsculas
+    // ni espacios de más). Mismo lote con otro nombre es un sublote y se
+    // permite. Si es duplicado se pide confirmación antes de cargarlo.
+    const normalizar = (s?: string | number | null) =>
+      (s ?? '').toString().trim().replace(/\s+/g, ' ').toUpperCase();
+    const duplicados = formulasData.filter(f =>
+      normalizar(f.lote_code) === normalizar(newFormula.lot) &&
+      normalizar(f.name) === normalizar(newFormula.name)
     );
 
-    if (duplicadoExacto) {
-      toast.error(
-        `Ya existe un producto con el lote ${newFormula.lot} y el nombre "${newFormula.name}". ` +
-        `No se puede cargar dos veces el mismo producto.`
-      );
+    // La confirmación solo vale para el mismo lote y nombre que se avisó
+    // (si después se cambió el formulario, se vuelve a controlar).
+    const confirmacionVigente = confirmadoDuplicado &&
+      duplicadoPendiente?.lote === normalizar(newFormula.lot) &&
+      duplicadoPendiente?.nombre === normalizar(newFormula.name);
+
+    if (duplicados.length > 0 && !confirmacionVigente) {
+      setDuplicadoPendiente({
+        lote: normalizar(newFormula.lot),
+        nombre: normalizar(newFormula.name),
+        cantidad: duplicados.length
+      });
       return;
     }
+    setDuplicadoPendiente(null);
 
     // Validar que ninguna materia prima faltante supere los kilos del producto
     if (newFormula.status === 'incomplete') {
@@ -1802,7 +1815,7 @@ export const FormulasSection = ({
       </Dialog>
 
       {/* Modal para cargar fórmula */}
-      <Dialog open={isLoadModalOpen} onOpenChange={setIsLoadModalOpen}>
+      <Dialog open={isLoadModalOpen} onOpenChange={(open) => { setIsLoadModalOpen(open); if (!open) setDuplicadoPendiente(null); }}>
         <DialogContent className="max-w-[95vw] sm:max-w-2xl max-h-[95vh] overflow-y-auto mx-2 sm:mx-0">
           <DialogHeader>
             <DialogTitle className="text-lg sm:text-xl font-bold">Cargar Nuevo Producto</DialogTitle>
@@ -2030,11 +2043,47 @@ export const FormulasSection = ({
               )}
             </div>
 
+            {/* Confirmación de producto duplicado (mismo lote y mismo nombre).
+                Va dentro del mismo modal: un segundo Dialog encima dejaba la
+                pantalla bloqueada. */}
+            {duplicadoPendiente && (
+              <div className="rounded-lg border-2 border-amber-500 bg-amber-50 dark:bg-amber-950/40 p-4 space-y-3">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
+                  <div className="space-y-1">
+                    <p className="font-semibold text-amber-800 dark:text-amber-200">Producto ya existente</p>
+                    <p className="text-sm text-amber-900 dark:text-amber-100">
+                      Ya existe {duplicadoPendiente.cantidad > 1 ? `${duplicadoPendiente.cantidad} productos` : 'un producto'} con
+                      el lote <strong>{duplicadoPendiente.lote}</strong> y el nombre <strong>"{duplicadoPendiente.nombre}"</strong>.
+                      ¿Estás seguro de que querés cargar este producto igualmente?
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2 sm:justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setDuplicadoPendiente(null)}
+                  >
+                    No, revisar
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={isSubmittingFormula}
+                    className="bg-amber-600 hover:bg-amber-700 text-white"
+                    onClick={() => handleLoadFormula(undefined, true)}
+                  >
+                    Sí, cargar igual
+                  </Button>
+                </div>
+              </div>
+            )}
+
             <DialogFooter className="flex-col sm:flex-row gap-2 sm:gap-0">
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setIsLoadModalOpen(false)}
+                onClick={() => { setIsLoadModalOpen(false); setDuplicadoPendiente(null); }}
                 className="w-full sm:w-auto order-2 sm:order-1"
               >
                 Cancelar
