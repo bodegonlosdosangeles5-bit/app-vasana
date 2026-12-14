@@ -87,32 +87,39 @@ export class ProductoService {
       // Obtener ingredientes faltantes y disponibles en paralelo
       const productoIds = productos.map(p => p.id);
       
-      // Con miles de productos, un solo .in() con todos los ids arma una URL
-      // demasiado larga y la consulta falla en silencio (los faltantes no se
-      // mostraban). Se consulta por bloques de ids.
-      const ID_CHUNK = 150;
-      const idChunks: string[][] = [];
-      for (let i = 0; i < productoIds.length; i += ID_CHUNK) {
-        idChunks.push(productoIds.slice(i, i + ID_CHUNK));
-      }
+      // Con miles de productos, un .in() con todos los ids arma una URL
+      // demasiado larga y falla; partirlo en bloques eran ~34 consultas por
+      // recarga (mucho consumo en el plan gratuito). Como se cargan todos los
+      // productos, se leen las tablas de materias primas completas (son
+      // chicas: 1 consulta por cada 1000 filas) y se agrupan por producto.
+      const fetchAll = async <T,>(table: 'missing_ingredients' | 'available_ingredients', columns: string): Promise<T[]> => {
+        let rows: T[] = [];
+        for (let from = 0; ; from += PAGE_SIZE) {
+          const { data: page, error: pageError } = await supabase
+            .from(table)
+            .select(columns)
+            .order('id', { ascending: true })
+            .range(from, from + PAGE_SIZE - 1);
+          if (pageError) {
+            console.error(`Error leyendo ${table}:`, pageError);
+            break;
+          }
+          rows = rows.concat((page || []) as T[]);
+          if (!page || page.length < PAGE_SIZE) break;
+        }
+        return rows;
+      };
 
-      const [missingResults, availableResults] = await Promise.all([
-        Promise.all(idChunks.map(chunk => supabase
-          .from('missing_ingredients')
-          .select('producto_id, name, required, unit')
-          .in('producto_id', chunk))),
-        Promise.all(idChunks.map(chunk => supabase
-          .from('available_ingredients')
-          .select('producto_id, name, required, available, unit')
-          .in('producto_id', chunk)))
+      const productoIdSet = new Set(productoIds);
+      const [allMissing, allAvailable] = await Promise.all([
+        fetchAll<{ producto_id: string; name: string; required: number; unit: string }>(
+          'missing_ingredients', 'producto_id, name, required, unit'),
+        fetchAll<{ producto_id: string; name: string; required: number; available: number; unit: string }>(
+          'available_ingredients', 'producto_id, name, required, available, unit')
       ]);
 
-      for (const r of [...missingResults, ...availableResults]) {
-        if (r.error) console.error('Error leyendo materias primas de productos:', r.error);
-      }
-
-      const missingIngredients = missingResults.flatMap(r => r.data || []);
-      const availableIngredients = availableResults.flatMap(r => r.data || []);
+      const missingIngredients = allMissing.filter(i => productoIdSet.has(i.producto_id));
+      const availableIngredients = allAvailable.filter(i => productoIdSet.has(i.producto_id));
 
       // Agrupar ingredientes por producto, evitando duplicados
       const missingByProducto = (missingIngredients || []).reduce((acc, ingredient) => {

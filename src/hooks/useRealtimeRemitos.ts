@@ -59,9 +59,11 @@ export const useRealtimeRemitos = () => {
 
     console.log('🔄 Iniciando polling como fallback...');
     setIsPolling(true);
+    // Cada 30 s (antes 5 s): es solo un respaldo si Realtime falla, y cada
+    // consulta suma al consumo del plan gratuito de Supabase.
     const interval = setInterval(() => {
       loadCurrentRemito();
-    }, 5000); // Polling cada 5 segundos
+    }, 30000);
     pollingIntervalRef.current = interval;
   }, [loadCurrentRemito]);
 
@@ -79,7 +81,12 @@ export const useRealtimeRemitos = () => {
     console.log('🔌 Configurando Realtime para remitos...');
     
     let remitosChannel: RealtimeChannel | null = null;
-    
+    // Al salir de la pantalla, removeChannel dispara el estado CLOSED, que
+    // arrancaba un polling que nunca se detenía (consultas cada pocos
+    // segundos aunque la pantalla ya no estuviera abierta). Con esta marca,
+    // los cambios de estado posteriores al desmontaje se ignoran.
+    let disposed = false;
+
     try {
       const channelId = `remitos_changes_${Math.random().toString(36).substring(7)}`;
       remitosChannel = supabase
@@ -114,10 +121,11 @@ export const useRealtimeRemitos = () => {
           }
         )
         .subscribe((status, err) => {
+          if (disposed) return;
           if (err) {
             // Error ignorado en consolas limpias
           }
-          
+
           if (status === 'SUBSCRIBED') {
             setError(null); // Limpiar errores previos
             setRealtimeError(false);
@@ -144,6 +152,7 @@ export const useRealtimeRemitos = () => {
 
     // Cleanup al desmontar
     return () => {
+      disposed = true;
       if (remitosChannel) {
         setTimeout(() => {
           supabase.removeChannel(remitosChannel!);

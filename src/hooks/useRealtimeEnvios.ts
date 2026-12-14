@@ -2,30 +2,54 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { EnvioService, Envio, EnvioConRemitos } from '@/services/envioService';
 
-export const useRealtimeEnvios = () => {
+interface UseRealtimeEnviosOptions {
+  // Si se indican, se trae solo esa página de envíos (paginado en el servidor)
+  page?: number;
+  pageSize?: number;
+}
+
+export const useRealtimeEnvios = (options: UseRealtimeEnviosOptions = {}) => {
+  const { page, pageSize } = options;
   const [envios, setEnvios] = useState<Envio[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Tras la primera carga, las recargas (cambio de página o Realtime) no
+  // vuelven a mostrar "Cargando...", para que la lista no parpadee.
+  const loadedOnceRef = useRef(false);
 
   // Cargar envíos
   const loadEnvios = useCallback(async () => {
     try {
-      setLoading(true);
+      if (!loadedOnceRef.current) setLoading(true);
       setError(null);
-      const enviosData = await EnvioService.getEnvios();
-      setEnvios(enviosData);
+      if (page && pageSize) {
+        const { data, count } = await EnvioService.getEnviosPagina(page, pageSize);
+        setEnvios(data);
+        setTotalCount(count);
+      } else {
+        const enviosData = await EnvioService.getEnvios();
+        setEnvios(enviosData);
+        setTotalCount(enviosData.length);
+      }
+      loadedOnceRef.current = true;
     } catch (err) {
       console.error('Error cargando envíos:', err);
       setError('Error al cargar envíos');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, pageSize]);
 
   // Cargar envíos al montar el componente
   useEffect(() => {
     loadEnvios();
   }, [loadEnvios]);
+
+  // Ref a la carga actual (con la página vigente): así cambiar de página no
+  // cierra y reabre la suscripción Realtime.
+  const loadEnviosRef = useRef(loadEnvios);
+  loadEnviosRef.current = loadEnvios;
 
   // Configurar suscripción en tiempo real
   useEffect(() => {
@@ -35,7 +59,7 @@ export const useRealtimeEnvios = () => {
       if (reloadTimeoutRef.current) clearTimeout(reloadTimeoutRef.current);
       reloadTimeoutRef.current = setTimeout(() => {
         reloadTimeoutRef.current = null;
-        loadEnvios();
+        loadEnviosRef.current();
       }, 600);
     };
 
@@ -62,7 +86,7 @@ export const useRealtimeEnvios = () => {
         supabase.removeChannel(channel);
       }, 500);
     };
-  }, [loadEnvios]);
+  }, []);
 
   // Crear envío con remito específico
   const crearEnvioConRemitoEspecifico = useCallback(async (
@@ -158,6 +182,7 @@ export const useRealtimeEnvios = () => {
 
   return {
     envios,
+    totalCount,
     loading,
     error,
     loadEnvios,

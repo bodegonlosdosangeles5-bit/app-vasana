@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { Truck, Calendar, Weight, MapPin, Clock, TrendingUp, Plus, Eye, Package, Pencil, Trash2, AlertCircle, Printer } from "lucide-react";
+import { Truck, Calendar, Weight, MapPin, Clock, TrendingUp, Plus, Eye, Package, Pencil, Trash2, AlertCircle, Printer, ChevronLeft, ChevronRight } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -63,14 +63,38 @@ export const ProductionSection = ({ formulas = [], updateProducto: updateProduct
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [productToDelete, setProductToDelete] = useState<string | null>(null);
 
+  // Paginación de envíos (del lado del servidor: solo se trae la página visible)
+  const ENVIOS_POR_PAGINA = 10;
+  const [paginaEnvios, setPaginaEnvios] = useState(1);
+
   // Hook para envíos
   const {
     envios,
+    totalCount: totalEnvios,
     loading: enviosLoading,
     error: enviosError,
     crearEnvioConRemitosPendientes,
     getEnvioConRemitos
-  } = useRealtimeEnvios();
+  } = useRealtimeEnvios({ page: paginaEnvios, pageSize: ENVIOS_POR_PAGINA });
+
+  const totalPaginasEnvios = Math.max(1, Math.ceil(totalEnvios / ENVIOS_POR_PAGINA));
+  // Si se borra un envío y la página actual queda vacía, volver a la última
+  useEffect(() => {
+    if (paginaEnvios > totalPaginasEnvios) setPaginaEnvios(totalPaginasEnvios);
+  }, [paginaEnvios, totalPaginasEnvios]);
+  const irAPaginaEnvios = (pagina: number) => {
+    setPaginaEnvios(Math.min(Math.max(1, pagina), totalPaginasEnvios));
+    document.getElementById('envios-grilla')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  // Números de página a mostrar: primera, última y vecinas de la actual (con "…")
+  const paginasEnviosAMostrar: (number | '…')[] = [];
+  for (let i = 1; i <= totalPaginasEnvios; i++) {
+    if (i === 1 || i === totalPaginasEnvios || Math.abs(i - paginaEnvios) <= 1) {
+      paginasEnviosAMostrar.push(i);
+    } else if (paginasEnviosAMostrar[paginasEnviosAMostrar.length - 1] !== '…') {
+      paginasEnviosAMostrar.push('…');
+    }
+  }
 
   // Función para normalizar texto (quitar tildes, espacios y convertir a minúsculas)
   const normalizeText = (text: string) => {
@@ -274,14 +298,19 @@ export const ProductionSection = ({ formulas = [], updateProducto: updateProduct
         <TabsContent value="remito" className="space-y-4">
           <RemitoProduction
             productionItems={currentProduction}
-            onSuccess={() => setActiveTab("shipments")}
+            onSuccess={() => { setPaginaEnvios(1); setActiveTab("shipments"); }}
             refreshProductos={refreshFormulas}
           />
         </TabsContent>
 
         <TabsContent value="shipments" className="space-y-4">
-          <div className="flex justify-between items-center">
+          <div id="envios-grilla" className="flex justify-between items-center scroll-mt-4">
             <h3 className="text-lg font-semibold">Envíos Realizados</h3>
+            {totalEnvios > 0 && (
+              <span className="text-sm text-muted-foreground">
+                {(paginaEnvios - 1) * ENVIOS_POR_PAGINA + 1}–{Math.min(paginaEnvios * ENVIOS_POR_PAGINA, totalEnvios)} de {totalEnvios}
+              </span>
+            )}
           </div>
 
           {enviosLoading ? (
@@ -354,6 +383,52 @@ export const ProductionSection = ({ formulas = [], updateProducto: updateProduct
                 </Card>
               ))}
             </div>
+          )}
+
+          {/* Paginación de envíos */}
+          {!enviosLoading && !enviosError && totalPaginasEnvios > 1 && (
+            <nav className="flex items-center justify-center gap-1 pt-2" aria-label="Paginación de envíos">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => irAPaginaEnvios(paginaEnvios - 1)}
+                disabled={paginaEnvios === 1}
+                className="h-9 px-3 rounded-xl border-slate-200 text-slate-600"
+              >
+                <ChevronLeft className="h-4 w-4 sm:mr-1" />
+                <span className="hidden sm:inline">Anterior</span>
+              </Button>
+              {paginasEnviosAMostrar.map((p, i) =>
+                p === '…' ? (
+                  <span key={`e${i}`} className="px-1.5 text-sm text-slate-400">…</span>
+                ) : (
+                  <Button
+                    key={p}
+                    variant={p === paginaEnvios ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => irAPaginaEnvios(p)}
+                    aria-current={p === paginaEnvios ? "page" : undefined}
+                    className={`h-9 min-w-9 px-3 rounded-xl font-semibold ${
+                      p === paginaEnvios
+                        ? "bg-[#023F86] hover:bg-[#0555B1] text-white"
+                        : "border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    {p}
+                  </Button>
+                )
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => irAPaginaEnvios(paginaEnvios + 1)}
+                disabled={paginaEnvios === totalPaginasEnvios}
+                className="h-9 px-3 rounded-xl border-slate-200 text-slate-600"
+              >
+                <span className="hidden sm:inline">Siguiente</span>
+                <ChevronRight className="h-4 w-4 sm:ml-1" />
+              </Button>
+            </nav>
           )}
         </TabsContent>
       </Tabs>

@@ -43,6 +43,26 @@ export interface EnvioConRemitos extends Envio {
 }
 
 export class EnvioService {
+  // Obtener una página de envíos (paginado del lado del servidor: solo se
+  // descargan los envíos que se muestran, menos consumo de Supabase)
+  static async getEnviosPagina(page: number, pageSize: number): Promise<{ data: Envio[]; count: number }> {
+    try {
+      const from = (page - 1) * pageSize;
+      const { data, error, count } = await supabase
+        .from('envios')
+        .select('*', { count: 'exact' })
+        .order('fecha_creacion', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, from + pageSize - 1);
+
+      if (error) throw error;
+      return { data: data || [], count: count ?? 0 };
+    } catch (error) {
+      console.error('Error obteniendo página de envíos:', error);
+      throw error;
+    }
+  }
+
   // Obtener todos los envíos
   static async getEnvios(): Promise<Envio[]> {
     try {
